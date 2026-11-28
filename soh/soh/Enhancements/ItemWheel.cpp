@@ -42,6 +42,16 @@ struct Entry {
 };
 
 bool sOpen = false;
+
+// 1: remake-style quick select bar (one active item on C-Left, ocarina on D-Left), 0: wheel
+bool BarMode() {
+#ifdef __ANDROID__
+    return CVarGetInteger(CVAR_ENHANCEMENT("ItemWheelStyle"), 1) == 1;
+#else
+    return CVarGetInteger(CVAR_ENHANCEMENT("ItemWheelStyle"), 0) == 1;
+#endif
+}
+const int kBarColumns = 12;
 bool sCloseRequested = false;
 int sSelected = -1;
 int sClicked = -1;
@@ -96,6 +106,10 @@ void BuildEntries() {
             if (!owned) {
                 continue;
             }
+            // The remake keeps equipment in the pause menu; only boots get a quick toggle
+            if (BarMode() && type != EQUIP_TYPE_BOOTS) {
+                continue;
+            }
             Entry e = {};
             e.kind = EntryKind::Equipment;
             e.item = icon;
@@ -114,6 +128,10 @@ void BuildEntries() {
     for (u8 slot = 0; slot < 24; slot++) {
         u8 item = gSaveContext.inventory.items[slot];
         if (item == ITEM_NONE || item == ITEM_SOLD_OUT) {
+            continue;
+        }
+        // The ocarina has its own button in bar mode
+        if (BarMode() && (item == ITEM_OCARINA_FAIRY || item == ITEM_OCARINA_TIME)) {
             continue;
         }
         Entry e = {};
@@ -141,6 +159,18 @@ void BuildEntries() {
         }
         e.active = e.cButton >= 0;
         items.push_back(e);
+    }
+
+    if (BarMode()) {
+        // Items first, then boots, in rows of kBarColumns from the bottom up
+        std::vector<Entry> all = items;
+        all.insert(all.end(), equips.begin(), equips.end());
+        for (size_t i = 0; i < all.size(); i++) {
+            all[i].x = (float)(i % kBarColumns);
+            all[i].y = (float)(i / kBarColumns);
+            sEntries.push_back(all[i]);
+        }
+        return;
     }
 
     const float kPi = 3.14159265f;
@@ -265,6 +295,97 @@ void CloseQuiet() {
     sCloseRequested = false;
 }
 
+
+// Remake-style bar: choosing an item puts it on C-Left (the "Item" button) and closes the bar
+int BarChoose(PlayState* play, Input* input, int index) {
+    Entry e = sEntries[index];
+    if (e.kind == EntryKind::Equipment) {
+        ApplyEquipment(play, e);
+    } else {
+        AssignItem(play, e, 0);
+    }
+    if (e.allowed) {
+        CloseQuiet();
+    } else {
+        BuildEntries();
+    }
+    input->press.button = 0;
+    return 1;
+}
+
+int BarUpdate(PlayState* play, Input* input) {
+    static int sStickHeld = 0;
+    int count = (int)sEntries.size();
+    if (count == 0) {
+        input->press.button = 0;
+        return 1;
+    }
+    if (sClicked >= 0 && sClicked < count) {
+        int idx = sClicked;
+        sClicked = -1;
+        return BarChoose(play, input, idx);
+    }
+    sClicked = -1;
+    if (sSelected < 0 || sSelected >= count) {
+        // Start on the item that is currently on the Item button
+        sSelected = 0;
+        for (int i = 0; i < count; i++) {
+            if (sEntries[i].cButton == 0) {
+                sSelected = i;
+            }
+        }
+    }
+    int step = 0;
+    if (CHECK_BTN_ALL(input->press.button, BTN_R)) {
+        step = 1;
+    } else if (CHECK_BTN_ALL(input->press.button, BTN_L)) {
+        step = -1;
+    }
+    s8 sx = input->rel.stick_x;
+    if (sx > 40 || sx < -40) {
+        if (!sStickHeld) {
+            step = sx > 0 ? 1 : -1;
+        }
+        sStickHeld = 1;
+    } else {
+        sStickHeld = 0;
+    }
+    if (step != 0) {
+        sSelected = (sSelected + step + count) % count;
+        PlaySfx(NA_SE_SY_CURSOR);
+    }
+    if (CHECK_BTN_ALL(input->press.button, BTN_A) || CHECK_BTN_ALL(input->press.button, BTN_CLEFT)) {
+        return BarChoose(play, input, sSelected);
+    }
+    input->press.button = 0;
+    return 1;
+}
+
+// Remake-style: the ocarina sits on D-Left (its own button), so it never has to be scrolled to
+void KeepOcarinaOnDpad(PlayState* play) {
+    u8 ocarina = gSaveContext.inventory.items[SLOT_OCARINA];
+    if (ocarina != ITEM_OCARINA_FAIRY && ocarina != ITEM_OCARINA_TIME) {
+        return;
+    }
+    if (!CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"), 0)) {
+        CVarSetInteger(CVAR_ENHANCEMENT("DpadEquips"), 1);
+        Ship::Context::GetInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+    }
+    // buttonItems[6] / cButtonSlots[5] are D-Left
+    if (gSaveContext.equips.buttonItems[6] != ocarina || gSaveContext.equips.cButtonSlots[5] != SLOT_OCARINA) {
+        // Don't leave the ocarina on a C button as well
+        for (int c = 0; c < 3; c++) {
+            if (gSaveContext.equips.cButtonSlots[c] == SLOT_OCARINA) {
+                gSaveContext.equips.buttonItems[c + 1] = ITEM_NONE;
+                gSaveContext.equips.cButtonSlots[c] = SLOT_NONE;
+            }
+        }
+        gSaveContext.equips.buttonItems[6] = ocarina;
+        gSaveContext.equips.cButtonSlots[5] = SLOT_OCARINA;
+        Interface_LoadItemIcon1(play, 6);
+    }
+}
+
 } // namespace
 
 extern "C" int ItemWheel_IsOpen() {
@@ -289,6 +410,9 @@ extern "C" int ItemWheel_Update(PlayState* play) {
     }
 
     if (!sOpen) {
+        if (BarMode() && play != nullptr && play->pauseCtx.state == 0 && gSaveContext.fileNum != 0xFF) {
+            KeepOcarinaOnDpad(play);
+        }
         if (pressed && CanOpen(play)) {
             Open();
             return 1;
@@ -309,6 +433,10 @@ extern "C" int ItemWheel_Update(PlayState* play) {
         // Keep this frame paused so the closing tap/button doesn't reach the game
         input->press.button = 0;
         return 1;
+    }
+
+    if (BarMode()) {
+        return BarUpdate(play, input);
     }
 
     // Taps on the wheel
@@ -389,8 +517,86 @@ extern "C" int ItemWheel_Update(PlayState* play) {
     return 1;
 }
 
+static void DrawBar() {
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->Pos);
+    ImGui::SetNextWindowSize(vp->Size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin("##ItemBar", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    float shortSide = std::min(vp->Size.x, vp->Size.y);
+    float icon = shortSide * 0.1f;
+    float cell = icon * 1.25f;
+    int count = (int)sEntries.size();
+    int cols = std::min(count, kBarColumns);
+    int rows = (count + kBarColumns - 1) / kBarColumns;
+    float barW = cols * cell + icon * 0.5f;
+    float barH = rows * cell + icon * 0.5f;
+    float left = vp->Pos.x + (vp->Size.x - barW) * 0.5f;
+    float bottom = vp->Pos.y + vp->Size.y * 0.78f;
+    float top = bottom - barH;
+
+    dl->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(0, 0, 0, 90));
+    dl->AddRectFilled(ImVec2(left, top), ImVec2(left + barW, bottom), IM_COL32(15, 25, 15, 200), icon * 0.3f);
+    dl->AddRect(ImVec2(left, top), ImVec2(left + barW, bottom), IM_COL32(200, 180, 90, 220), icon * 0.3f, 0, 3.0f);
+
+    bool anyHovered = false;
+    for (int i = 0; i < count; i++) {
+        const Entry& e = sEntries[i];
+        // Row 0 is the lowest row
+        ImVec2 p(left + icon * 0.25f + e.x * cell + cell * 0.5f, bottom - icon * 0.25f - e.y * cell - cell * 0.5f);
+        ImVec2 tl(p.x - icon * 0.5f, p.y - icon * 0.5f);
+        ImVec2 br(p.x + icon * 0.5f, p.y + icon * 0.5f);
+        bool selected = i == sSelected;
+        ImU32 bg = selected ? IM_COL32(230, 200, 60, 230)
+                            : (e.active ? IM_COL32(60, 120, 60, 220) : IM_COL32(0, 0, 0, 150));
+        dl->AddRectFilled(ImVec2(p.x - cell * 0.46f, p.y - cell * 0.46f), ImVec2(p.x + cell * 0.46f, p.y + cell * 0.46f),
+                          bg, icon * 0.2f);
+        const char* tex = GetTextureForItemId(e.iconItem);
+        if (tex != nullptr) {
+            ImTextureID id = Ship::Context::GetInstance()->GetWindow()->GetGui()->GetTextureByName(tex);
+            dl->AddImage(id, tl, br, ImVec2(0, 0), ImVec2(1, 1),
+                         e.allowed ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 255, 255, 80));
+        }
+        ImGui::SetCursorScreenPos(ImVec2(p.x - cell * 0.5f, p.y - cell * 0.5f));
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##barItem", ImVec2(cell, cell))) {
+            sClicked = i;
+        }
+        anyHovered = anyHovered || ImGui::IsItemHovered();
+        ImGui::PopID();
+    }
+
+    // Name of the highlighted item above the bar
+    if (sSelected >= 0 && sSelected < count) {
+        const char* hint = SohLoc::Text("Tap an item or press A");
+        ImVec2 ts = ImGui::CalcTextSize(hint);
+        dl->AddText(ImVec2(vp->Pos.x + (vp->Size.x - ts.x) * 0.5f, top - ts.y - icon * 0.2f),
+                    IM_COL32(255, 255, 255, 255), hint);
+    }
+
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !anyHovered) {
+        ImVec2 m = ImGui::GetMousePos();
+        if (m.x < left || m.x > left + barW || m.y < top || m.y > bottom) {
+            sCloseRequested = true;
+        }
+    }
+
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+}
+
 void ItemWheelWindow::Draw() {
     if (!sOpen) {
+        return;
+    }
+    if (BarMode()) {
+        DrawBar();
         return;
     }
 

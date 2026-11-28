@@ -8882,6 +8882,15 @@ void func_80841EE4(Player* this, PlayState* play) {
     }
 }
 
+// Set by Player_UpdateSprint: Link keeps holding A after a roll (remake-style sprint)
+static s32 sPlayerSprinting = false;
+
+#ifdef __ANDROID__
+#define REMAKE_MOVES_DEFAULT 1
+#else
+#define REMAKE_MOVES_DEFAULT 0
+#endif
+
 void Player_Action_80842180(Player* this, PlayState* play) {
     f32 sp2C;
     s16 sp2A;
@@ -8898,6 +8907,10 @@ void Player_Action_80842180(Player* this, PlayState* play) {
         Player_GetMovementSpeedAndYaw(this, &sp2C, &sp2A, SPEED_MODE_CURVED, play);
 
         if (!func_8083C484(this, &sp2C, &sp2A)) {
+            // Remake-style sprint: keep holding A after a roll
+            if (sPlayerSprinting) {
+                sp2C *= 1.45f;
+            }
             int32_t giSpeedModifier = GameInteractor_RunSpeedModifier();
             if (giSpeedModifier != 0) {
                 if (giSpeedModifier > 0) {
@@ -11967,6 +11980,33 @@ static Vec3f D_80854814 = { 0.0f, 0.0f, 200.0f };
 static f32 sWaterConveyorSpeeds[] = { 2.0f, 4.0f, 7.0f };
 static f32 sFloorConveyorSpeeds[] = { 0.5f, 1.0f, 3.0f };
 
+// Remake-style sprint: hold A after rolling to keep running faster
+static void Player_UpdateSprint(PlayState* play, Player* this) {
+    static s32 sAHeldFrames = 0;
+    if (!CVarGetInteger(CVAR_ENHANCEMENT("Sprint"), REMAKE_MOVES_DEFAULT) || sControlInput == NULL) {
+        sPlayerSprinting = false;
+        sAHeldFrames = 0;
+        return;
+    }
+    if (CHECK_BTN_ALL(sControlInput->cur.button, BTN_A)) {
+        sAHeldFrames++;
+    } else {
+        sAHeldFrames = 0;
+        sPlayerSprinting = false;
+    }
+    // Let go of the stick, lock on, or leave the ground: the sprint ends
+    if (sControlStickMagnitude < 20.0f ||
+        (this->stateFlags1 & (PLAYER_STATE1_Z_TARGETING | PLAYER_STATE1_HOSTILE_LOCK_ON | PLAYER_STATE1_PARALLEL |
+                              PLAYER_STATE1_CARRYING_ACTOR | PLAYER_STATE1_IN_WATER | PLAYER_STATE1_ON_HORSE))) {
+        sPlayerSprinting = false;
+        return;
+    }
+    // The roll takes about 10 frames; still holding A afterwards starts the sprint
+    if (sAHeldFrames > 10 && (this->actor.bgCheckFlags & 1) && this->actionFunc == Player_Action_80842180) {
+        sPlayerSprinting = true;
+    }
+}
+
 #ifdef __ANDROID__
 extern volatile int touchJumpHeld;
 #endif
@@ -12018,10 +12058,11 @@ static void Player_ManualJump(PlayState* play, Player* this) {
     if (sStandingJumpCooldown > 0) {
         return;
     }
-    // Standing or walking: the vanilla hop is tiny, so jump at least ~30% as high as a running jump
-    // (height grows with the square of the take-off speed, sqrt(0.3) ~= 0.55)
+    // Standing or walking: the vanilla hop is tiny. Like the remake, jump a proper height from a standstill:
+    // about 2/3 of a running jump for adult Link and a bit over half for young Link
+    // (height grows with the square of the take-off speed: 0.8^2 = 0.64, 0.72^2 = 0.52)
     f32 vel = (IREG(68) / 100.0f) + ((IREG(69) * this->linearVelocity) / 1000.0f);
-    f32 minVel = (IREG(67) / 100.0f) * 0.55f;
+    f32 minVel = (IREG(67) / 100.0f) * (LINK_IS_ADULT ? 0.8f : 0.72f);
     if (vel < minVel) {
         vel = minVel;
     }
@@ -12375,6 +12416,7 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
 
         Player_FaceCameraOnAttack(play, this);
         Player_ManualJump(play, this);
+        Player_UpdateSprint(play, this);
 
         if (GameInteractor_Should(VB_EXECUTE_PLAYER_ACTION_FUNC, !(this->stateFlags3 & PLAYER_STATE3_PAUSE_ACTION_FUNC),
                                   this, input)) {
@@ -13008,9 +13050,39 @@ s16 func_8084ABD8(PlayState* play, Player* this, s32 arg2, s16 arg3) {
     return func_80836AB8(this, (play->shootingGalleryStatus != 0) || func_8002DD78(this) || func_808334B4(this)) - arg3;
 }
 
+// ---- Remake-style movement (Android) ----
+
+#ifdef __ANDROID__
+extern volatile int touchJumpHeld;
+#endif
+
+static s32 Player_FastSwimHeld(void) {
+#ifdef __ANDROID__
+    return touchJumpHeld && CVarGetInteger(CVAR_ENHANCEMENT("FastSwim"), REMAKE_MOVES_DEFAULT);
+#else
+    return false;
+#endif
+}
+
+// Swim faster: same steering as normal swimming, higher top speed and target speed
+static void Player_SwimBoost(Player* this, f32* speed, f32 target, s16 yaw) {
+    f32 limit = (R_RUN_SPEED_LIMIT / 100.0f) * 0.8f * 1.7f;
+    Math_AsymStepToF(speed, target * 0.8f * 1.7f, 2.0f, (fabsf(*speed) * 0.02f) + 0.05f);
+    if (*speed > limit) {
+        *speed = limit;
+    }
+    Math_ScaledStepToS(&this->yaw, yaw, 1600);
+}
+
 void func_8084AEEC(Player* this, f32* arg1, f32 arg2, s16 arg3) {
     f32 temp1;
     f32 temp2;
+
+    // Remake-style fast swimming while the jump button is held
+    if (Player_FastSwimHeld()) {
+        Player_SwimBoost(this, arg1, arg2, arg3);
+        return;
+    }
 
     // #region SOH [Enhancement]
     f32 swimMod = 1.0f;

@@ -183,7 +183,9 @@ public class TouchLayoutEditor {
             if (ocarinaBoost && !editing && (c.key.equals("c") || c.key.equals("a"))) {
                 scale *= OCARINA_SCALE;
             }
-            boolean hidden = isHidden(c);
+            // The note buttons always show while the ocarina is out, even if hidden in the layout
+            boolean hidden = isHidden(c)
+                    && !(ocarinaBoost && !editing && (c.key.equals("c") || c.key.equals("a")));
             // Controls made of several views (the C buttons) scale around the first view's center,
             // so the group grows as a whole instead of every button growing in place
             View first = c.views[0];

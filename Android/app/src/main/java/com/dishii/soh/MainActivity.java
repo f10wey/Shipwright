@@ -468,6 +468,7 @@ public class MainActivity extends SDLActivity{
 
     private Button button1, button2, button3, button4;
     private Button buttonA, buttonB, buttonX, buttonY;
+    private Button buttonItem, buttonOcarina;
     private Button buttonDpadUp, buttonDpadDown, buttonDpadLeft, buttonDpadRight;
     private Button buttonLB, buttonRB, buttonZ, buttonStart, buttonBack;
     private Button buttonToggle;
@@ -495,6 +496,8 @@ public class MainActivity extends SDLActivity{
         final ViewGroup buttonGroup = overlayView.findViewById(R.id.button_group);
 
         buttonA = overlayView.findViewById(R.id.buttonA);
+        buttonItem = overlayView.findViewById(R.id.buttonItem);
+        buttonOcarina = overlayView.findViewById(R.id.buttonOcarina);
         buttonB = overlayView.findViewById(R.id.buttonB);
         buttonX = overlayView.findViewById(R.id.buttonX);
         buttonY = overlayView.findViewById(R.id.buttonY);
@@ -529,6 +532,9 @@ public class MainActivity extends SDLActivity{
         setupCButtons(buttonDpadDown, ControllerButtons.AXIS_RY , -1); // SDL Button 11 (D-Pad Down)
         setupCButtons(buttonDpadLeft, ControllerButtons.AXIS_RX, 1); // SDL Button 12 (D-Pad Left)
         setupCButtons(buttonDpadRight, ControllerButtons.AXIS_RX, -1); // SDL Button 13 (D-Pad Right)
+        // Remake-style: the Item button is C-Left, the ocarina button is D-Left
+        setupCButtons(buttonItem, ControllerButtons.AXIS_RX, 1);
+        addTouchListener(buttonOcarina, ControllerButtons.BUTTON_DPAD_LEFT);
 
         addTouchListener(buttonLB, ControllerButtons.BUTTON_LB); // SDL Button 4 (LB)
         addTouchListener(buttonRB, ControllerButtons.BUTTON_RB); // SDL Button 5 (RB)
@@ -552,7 +558,9 @@ public class MainActivity extends SDLActivity{
         touchEditor.addControl("b", "B", false, buttonB);
         // X is the jump button, Y opens the item wheel
         touchEditor.addControl("x", "Прыжок", false, buttonX);
-        touchEditor.addControl("y", "Колесо предметов", false, buttonY);
+        touchEditor.addControl("y", "Выбор предметов", false, buttonY);
+        touchEditor.addControl("item", "Предмет", false, buttonItem);
+        touchEditor.addControl("ocarina", "Окарина", false, buttonOcarina);
         touchEditor.addControl("c", "C-кнопки", false,
                 overlayView.findViewById(R.id.imageView), buttonDpadUp, buttonDpadDown, buttonDpadLeft, buttonDpadRight);
         touchEditor.addControl("l", "L", false, buttonLB);

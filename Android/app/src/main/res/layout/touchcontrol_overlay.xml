@@ -125,6 +125,28 @@
         app:layout_constraintEnd_toStartOf="@id/buttonB"
         android:textColor="#FFFFFFFF"/>
 
+    <!-- Remake-style controls: use the active item (C-Left) and play the ocarina (D-Left) -->
+    <Button
+        android:id="@+id/buttonItem"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:background="@drawable/ic_button"
+        android:text="Предмет"
+        android:textSize="9sp"
+        app:layout_constraintBottom_toTopOf="@id/buttonY"
+        app:layout_constraintEnd_toStartOf="@id/buttonY"
+        android:textColor="#FFFFFFFF"/>
+
+    <Button
+        android:id="@+id/buttonOcarina"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/ic_button"
+        android:text="♪"
+        app:layout_constraintBottom_toTopOf="@id/buttonItem"
+        app:layout_constraintEnd_toEndOf="@id/buttonItem"
+        android:textColor="#FFFFFFFF"/>
+
     <Button
         android:id="@+id/buttonX"
         android:layout_width="48dp"

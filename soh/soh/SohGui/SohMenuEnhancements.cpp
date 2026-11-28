@@ -459,6 +459,16 @@ void SohMenu::AddMenuEnhancements() {
 #endif
             "While hanging from a ledge: push towards the wall to climb up, away from it to let go. "
             "Sideways does nothing."));
+#ifdef __ANDROID__
+    AddWidget(path, "Item Selection Style", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("ItemWheelStyle"))
+        .RaceDisable(false)
+        .Options(ComboboxOptions()
+                     .ComboMap(std::unordered_map<int32_t, const char*>{ { 1, "Remake (bar)" }, { 0, "Wheel" } })
+                     .DefaultIndex(1)
+                     .Tooltip("Remake: the Y button opens a bar; the chosen item goes on the Item button (C-Left) and the "
+                              "ocarina gets its own button (D-Left). Wheel: items and equipment on a wheel, any C button."));
+#endif
     AddWidget(path, "Keep Free Camera Off Walls", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("FreeCamWallMargin"))
         .RaceDisable(false)
@@ -474,6 +484,22 @@ void SohMenu::AddMenuEnhancements() {
         .Options(CheckboxOptions().DefaultValue(true).Tooltip(
             "The on-screen Y button opens a wheel with your items and equipment and pauses the game. Tap an item, "
             "then press a C button to put it there; tap equipment to put it on. Tap outside the wheel or press B to close."));
+    AddWidget(path, "Sprint", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("Sprint"))
+        .RaceDisable(false)
+#ifdef __ANDROID__
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+#else
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+#endif
+            "Keep holding A after a roll to sprint, like in the remake."));
+#ifdef __ANDROID__
+    AddWidget(path, "Fast Swimming", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("FastSwim"))
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+            "Hold the jump button while swimming to swim faster, like in the remake."));
+#endif
     AddWidget(path, "Jump Button", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("JumpButton"))
         .RaceDisable(false)
