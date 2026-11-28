@@ -1500,6 +1500,73 @@ s32 SetCameraManual(Camera* camera) {
     return 0;
 }
 
+#ifdef __ANDROID__
+#define FREE_CAM_WALL_MARGIN_DEFAULT 1
+#else
+#define FREE_CAM_WALL_MARGIN_DEFAULT 0
+#endif
+
+// The free camera stops only 1 unit in front of a wall, so the near clipping plane cuts into the wall and
+// the void behind it shows. Keep the eye a little further away: pull it towards Link after a hit, and push
+// it away from walls/ceilings right next to it (to the sides and above).
+static void Camera_FreeKeepOffWalls(Camera* camera, Vec3f* at, Vec3f* eye, s32 hit) {
+    if (!CVarGetInteger(CVAR_ENHANCEMENT("FreeCamWallMargin"), FREE_CAM_WALL_MARGIN_DEFAULT)) {
+        return;
+    }
+    const f32 margin = 14.0f;
+    CollisionContext* colCtx = &camera->play->colCtx;
+    f32 dx = at->x - eye->x;
+    f32 dy = at->y - eye->y;
+    f32 dz = at->z - eye->z;
+    f32 dist = sqrtf(SQ(dx) + SQ(dy) + SQ(dz));
+    if (dist < 1.0f) {
+        return;
+    }
+    if (hit) {
+        f32 pull = CLAMP_MAX(margin, dist - 10.0f);
+        if (pull > 0.0f) {
+            eye->x += dx / dist * pull;
+            eye->y += dy / dist * pull;
+            eye->z += dz / dist * pull;
+        }
+    }
+    // Horizontal right vector of the view direction, plus straight up
+    f32 hlen = sqrtf(SQ(dx) + SQ(dz));
+    Vec3f probes[3];
+    s32 n = 0;
+    if (hlen > 0.01f) {
+        probes[n].x = -dz / hlen;
+        probes[n].y = 0.0f;
+        probes[n].z = dx / hlen;
+        n++;
+        probes[n].x = dz / hlen;
+        probes[n].y = 0.0f;
+        probes[n].z = -dx / hlen;
+        n++;
+    }
+    probes[n].x = 0.0f;
+    probes[n].y = 1.0f;
+    probes[n].z = 0.0f;
+    n++;
+    for (s32 i = 0; i < n; i++) {
+        Vec3f to = { eye->x + probes[i].x * margin, eye->y + probes[i].y * margin, eye->z + probes[i].z * margin };
+        Vec3f res;
+        CollisionPoly* poly;
+        s32 bgId;
+        if (BgCheck_CameraLineTest1(colCtx, eye, &to, &res, &poly, 1, 1, 1, -1, &bgId)) {
+            f32 hx = res.x - eye->x;
+            f32 hy = res.y - eye->y;
+            f32 hz = res.z - eye->z;
+            f32 push = margin - sqrtf(SQ(hx) + SQ(hy) + SQ(hz));
+            if (push > 0.0f) {
+                eye->x -= probes[i].x * push;
+                eye->y -= probes[i].y * push;
+                eye->z -= probes[i].z * push;
+            }
+        }
+    }
+}
+
 s32 Camera_Free(Camera* camera) {
     Vec3f* eye = &camera->eye;
     Vec3f* at = &camera->at;
@@ -1591,8 +1658,9 @@ s32 Camera_Free(Camera* camera) {
     Camera_Vec3fVecSphGeoAdd(eyeNext, at, &spA8);
     if (camera->status == CAM_STAT_ACTIVE) {
         sp6C.pos = *eyeNext;
-        Camera_BGCheckInfo(camera, at, &sp6C);
+        s32 hit = Camera_BGCheckInfo(camera, at, &sp6C);
         *eye = sp6C.pos;
+        Camera_FreeKeepOffWalls(camera, at, eye, hit);
     }
 
     camera->fov = Camera_LERPCeilF(65.0f, camera->fov, camera->fovUpdateRate, 1.0f);

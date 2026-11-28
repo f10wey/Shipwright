@@ -419,6 +419,8 @@ static const std::unordered_map<std::string, const char*> sRussian = {
     { "Only NPCs and buildings get the longer draw distance. Enemies, bushes and other objects keep the original range, which avoids most of the slowdown.", "Увеличенная дальность действует только на NPC и постройки. Враги, кусты и прочие объекты остаются с оригинальной дальностью — так почти нет лагов." },
     { "Jump Button", "Кнопка прыжка" },
     { "Item Wheel", "Колесо предметов" },
+    { "Keep Free Camera Off Walls", "Камера не заглядывает за стены" },
+    { "Keeps the free camera a little away from walls and ceilings so it doesn't look through them.", "Держит свободную камеру чуть дальше от стен и потолков, чтобы она не смотрела сквозь них." },
     { "The on-screen Y button opens a wheel with your items and equipment and pauses the game. Tap an item, then press a C button to put it there; tap equipment to put it on. Tap outside the wheel or press B to close.", "Экранная кнопка Y открывает колесо с предметами и снаряжением и ставит игру на паузу. Тапните предмет, затем нажмите C-кнопку, куда его поставить; тап по снаряжению сразу надевает его. Тап мимо колеса или B — закрыть." },
     { "Tap an item, then press a C button", "Выбери предмет, затем нажми C-кнопку" },
     { "Press C-Left, C-Down or C-Right", "Нажми C ←, C ↓ или C →" },

@@ -459,6 +459,15 @@ void SohMenu::AddMenuEnhancements() {
 #endif
             "While hanging from a ledge: push towards the wall to climb up, away from it to let go. "
             "Sideways does nothing."));
+    AddWidget(path, "Keep Free Camera Off Walls", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("FreeCamWallMargin"))
+        .RaceDisable(false)
+#ifdef __ANDROID__
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+#else
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+#endif
+            "Keeps the free camera a little away from walls and ceilings so it doesn't look through them."));
     AddWidget(path, "Item Wheel", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ItemWheel"))
         .RaceDisable(false)

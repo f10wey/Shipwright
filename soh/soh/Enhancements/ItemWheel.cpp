@@ -254,6 +254,17 @@ void Close() {
     PlaySfx(NA_SE_SY_WIN_CLOSE);
 }
 
+void CloseQuiet() {
+    if (sPrevMouseCapture) {
+        Ship::Context::GetInstance()->GetWindow()->SetMouseCapture(true);
+        sPrevMouseCapture = false;
+    }
+    sOpen = false;
+    sSelected = -1;
+    sClicked = -1;
+    sCloseRequested = false;
+}
+
 } // namespace
 
 extern "C" int ItemWheel_IsOpen() {
@@ -305,6 +316,12 @@ extern "C" int ItemWheel_Update(PlayState* play) {
         Entry e = sEntries[sClicked];
         if (e.kind == EntryKind::Equipment) {
             ApplyEquipment(play, e);
+            if (e.allowed) {
+                // Done: close the wheel right away
+                CloseQuiet();
+                input->press.button = 0;
+                return 1;
+            }
             BuildEntries();
         } else {
             sSelected = sClicked;
@@ -349,10 +366,20 @@ extern "C" int ItemWheel_Update(PlayState* play) {
             }
             if (c >= 0) {
                 AssignItem(play, e, c);
+                if (e.allowed) {
+                    CloseQuiet();
+                    input->press.button = 0;
+                    return 1;
+                }
                 BuildEntries();
             }
         } else if (CHECK_BTN_ALL(input->press.button, BTN_A)) {
             ApplyEquipment(play, e);
+            if (e.allowed) {
+                CloseQuiet();
+                input->press.button = 0;
+                return 1;
+            }
             BuildEntries();
         }
     }
